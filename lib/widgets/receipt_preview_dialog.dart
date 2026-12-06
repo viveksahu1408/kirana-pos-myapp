@@ -296,26 +296,23 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
                     icon: const Icon(Icons.print),
                     label: Text(_printCount == 0 ? 'Print Thermal Receipt' : 'Print Again'),
                     onPressed: () async {
-                      try {
-                        await PrinterService.printReceipt(
-                          shopName: widget.shopName,
-                          shopAddress: widget.shopAddress,
-                          shopPhone: widget.shopPhone,
-                          billNo: widget.billNo,
-                          sale: widget.sale,
-                          items: widget.items,
-                        );
-                        setState(() => _printCount++);
-                      } catch (e) {
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Pehle upar print icon se Bluetooth printer connect karein!'),
-                            ),
-                          );
-                        }
-                      }
-                    },
+                   try {
+                     final bytes = await _captureReceiptPng();
+                     if (bytes == null) {
+                       throw Exception('Receipt image capture nahi ho payi!');
+                     }
+                     await PrinterService.printReceiptImage(bytes);
+                     setState(() => _printCount++);
+                   } catch (e) {
+                     if (mounted) {
+                       ScaffoldMessenger.of(context).showSnackBar(
+                         const SnackBar(
+                           content: Text('Pehle upar print icon se Bluetooth printer connect karein!'),
+                         ),
+                       );
+                     }
+                   }
+                 },
                   ),
                 ),
               ],

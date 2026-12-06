@@ -253,22 +253,24 @@ class _StockPreviewDialogState extends State<StockPreviewDialog> {
                     icon: const Icon(Icons.print),
                     label: Text(_printCount == 0 ? 'Print Stock List' : 'Print Again'),
                     onPressed: () async {
-                      try {
-                        await PrinterService.printStockList(
-                          shopName: widget.shopName,
-                          products: widget.products,
-                        );
-                        setState(() => _printCount++);
-                      } catch (e) {
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Pehle Billing screen ke print icon se Bluetooth printer connect karein!'),
-                            ),
-                          );
-                        }
-                      }
-                    },
+                   try {
+                     final bytes = await _capturePng();
+                     if (bytes == null) {
+                       throw Exception('Stock list image capture nahi ho payi!');
+                     }
+                     await PrinterService.printReceiptImage(bytes);
+                     setState(() => _printCount++);
+                   } catch (e) {
+                     if (mounted) {
+                       ScaffoldMessenger.of(context).showSnackBar(
+                         const SnackBar(
+                           content: Text('Pehle Billing screen ke print icon se Bluetooth printer connect karein!'),
+                         ),
+                       );
+                     }
+                   }
+                 },
+                  
                   ),
                 ),
               ],
