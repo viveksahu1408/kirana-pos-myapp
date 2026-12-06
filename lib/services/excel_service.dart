@@ -70,7 +70,7 @@ class ExcelService {
         TextCellValue(prod.barcode.isEmpty ? 'N/A' : prod.barcode),
         DoubleCellValue(prod.buyPrice),
         DoubleCellValue(prod.sellPrice),
-        IntCellValue(prod.stockQty),
+        DoubleCellValue(prod.stockQty),
       ]);
     }
 
@@ -83,7 +83,7 @@ class ExcelService {
     final now = DateTime.now();
     final dateStr =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    final fileName = 'YPMart_${reportTitle}_$dateStr.xlsx';
+    final fileName = 'PT_${reportTitle}_$dateStr.xlsx';
 
     String? outputFile = await FilePicker.platform.saveFile(
       dialogTitle: 'Excel Report Kahan Save Karein?',

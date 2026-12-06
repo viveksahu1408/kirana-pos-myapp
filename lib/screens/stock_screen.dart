@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../database/db_helper.dart';
 import '../models/product_model.dart';
-import '../widgets/pin_dialogs.dart';
 import '../services/backup_service.dart';
+import '../widgets/pin_dialogs.dart';
 import 'barcode_scanner_screen.dart';
 
 class StockScreen extends StatefulWidget {
@@ -13,9 +13,9 @@ class StockScreen extends StatefulWidget {
 }
 
 class _StockScreenState extends State<StockScreen> {
-  List<Product> _allProducts = [];
-  List<Product> _filteredProducts = [];
-  final TextEditingController _searchController = TextEditingController();
+  List<Product> _products = [];
+  List<Product> _filtered = [];
+  final TextEditingController _searchCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -24,34 +24,199 @@ class _StockScreenState extends State<StockScreen> {
   }
 
   Future<void> _loadProducts() async {
-    final products = await DBHelper.instance.getAllProducts();
+    final data = await DBHelper.instance.getAllProducts();
     setState(() {
-      _allProducts = products;
-      _filterProducts(_searchController.text);
+      _products = data;
+      _filterProducts(_searchCtrl.text);
     });
   }
 
   void _filterProducts(String query) {
     if (query.isEmpty) {
-      _filteredProducts = _allProducts;
-    } else {
-      _filteredProducts = _allProducts
+      setState(() => _filtered = _products);
+      return;
+    }
+    setState(() {
+      _filtered = _products
           .where((p) =>
               p.name.toLowerCase().contains(query.toLowerCase()) ||
               p.barcode.contains(query))
           .toList();
-    }
-    setState(() {});
+    });
   }
 
-  // Offline Backup & Restore Dialog
-  void _showBackupDialog() {
+  String _formatStock(Product p) {
+    if (!p.isLoose) return '${p.stockQty.toInt()} pcs';
+    return '${p.stockQty.toStringAsFixed(3).replaceAll(RegExp(r'\.?0+$'), '')} kg';
+  }
+
+  // Point 7: Stock screen par direct Barcode Scan (Existing mile toh refill, naya mile toh add)
+  Future<void> _scanBarcodeForStock() async {
+    final code = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
+    );
+    if (code == null) return;
+
+    final matched = _products.where((p) => p.barcode == code).toList();
+    if (matched.isNotEmpty) {
+      _showAddEditDialog(product: matched.first);
+    } else {
+      _showAddEditDialog(prefillBarcode: code);
+    }
+  }
+
+  void _showAddEditDialog({Product? product, String prefillBarcode = ''}) {
+    final nameCtrl = TextEditingController(text: product?.name ?? '');
+    final barcodeCtrl = TextEditingController(text: product?.barcode ?? prefillBarcode);
+    final buyCtrl = TextEditingController(text: product?.buyPrice.toString() ?? '');
+    final sellCtrl = TextEditingController(text: product?.sellPrice.toString() ?? '');
+    final stockCtrl = TextEditingController(
+      text: product != null
+          ? (product.isLoose ? product.stockQty.toString() : product.stockQty.toInt().toString())
+          : '',
+    );
+    final addMoreStockCtrl = TextEditingController();
+    bool isLoose = product?.isLoose ?? false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(product == null ? 'Naya Product Jodein' : 'Stock Refill / Edit'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Product Name *'),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: barcodeCtrl,
+                        decoration: const InputDecoration(labelText: 'Barcode (Optional)'),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.qr_code_scanner, color: Colors.indigo),
+                      onPressed: () async {
+                        final code = await Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
+                        );
+                        if (code != null) {
+                          setDialogState(() => barcodeCtrl.text = code);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Loose / Weight Item (Kg/Gram)?'),
+                  subtitle: Text(isLoose ? 'Rate & Stock in Kg' : 'Rate & Stock in Pieces'),
+                  value: isLoose,
+                  onChanged: (val) => setDialogState(() => isLoose = val),
+                ),
+                TextField(
+                  controller: buyCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: isLoose ? 'Buy Price (per Kg ₹) *' : 'Buy Price (per Pc ₹) *',
+                  ),
+                ),
+                TextField(
+                  controller: sellCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: isLoose ? 'Sell Price (per Kg ₹) *' : 'Sell Price (per Pc ₹) *',
+                  ),
+                ),
+                if (product != null) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: addMoreStockCtrl,
+                    autofocus: true,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: isLoose
+                          ? '+ Naya Stock Jodein (Kg me, Current: ${_formatStock(product)})'
+                          : '+ Naya Stock Jodein (Pcs me, Current: ${_formatStock(product)})',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                TextField(
+                  controller: stockCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: product == null
+                        ? (isLoose ? 'Opening Stock (Kg) *' : 'Opening Stock (Pcs) *')
+                        : (isLoose ? 'Total Stock Override (Kg)' : 'Total Stock Override (Pcs)'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.indigo,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                if (nameCtrl.text.trim().isEmpty ||
+                    buyCtrl.text.isEmpty ||
+                    sellCtrl.text.isEmpty) {
+                  return;
+                }
+
+                double baseStock = double.tryParse(stockCtrl.text) ?? 0;
+                double extraAdded = double.tryParse(addMoreStockCtrl.text) ?? 0;
+                double finalStock = baseStock + extraAdded;
+
+                final item = Product(
+                  id: product?.id,
+                  name: nameCtrl.text.trim(),
+                  barcode: barcodeCtrl.text.trim(),
+                  buyPrice: double.tryParse(buyCtrl.text) ?? 0,
+                  sellPrice: double.tryParse(sellCtrl.text) ?? 0,
+                  stockQty: finalStock,
+                  isLoose: isLoose,
+                );
+
+                if (product == null) {
+                  await DBHelper.instance.insertProduct(item);
+                } else {
+                  await DBHelper.instance.updateProduct(item);
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+                _loadProducts();
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showBackupMenu() {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Offline Data Backup & Restore'),
         content: const Text(
-          'Apne saare products aur sales ka backup WhatsApp/Drive par safe rakhein, ya purane backup se data wapas layein.',
+          'Apne saare products aur sales ka backup Downloads folder me save karein, ya purane backup se data wapas layein.',
         ),
         actions: [
           TextButton.icon(
@@ -64,9 +229,7 @@ class _StockScreenState extends State<StockScreen> {
                 if (ok && mounted) {
                   _loadProducts();
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Data restore ho gaya! App ko ek baar restart karein.'),
-                    ),
+                    const SnackBar(content: Text('Data restore ho gaya!')),
                   );
                 }
               } catch (e) {
@@ -91,10 +254,7 @@ class _StockScreenState extends State<StockScreen> {
                 String? savedPath = await BackupService.createBackup();
                 if (savedPath != null && mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      duration: Duration(seconds: 4),
-                      content: Text('Backup file Downloads/Files me save ho gayi hai!'),
-                    ),
+                    const SnackBar(content: Text('Backup file Downloads/Files me save ho gayi!')),
                   );
                 }
               } catch (e) {
@@ -105,152 +265,6 @@ class _StockScreenState extends State<StockScreen> {
                 }
               }
             },
-          ),
-        ],
-      ),
-    );
-  }
-
-  // Naya Product Add karne ya Edit karne ka Dialog
-  void _showProductDialog({Product? product}) {
-    final nameCtrl = TextEditingController(text: product?.name ?? '');
-    final barcodeCtrl = TextEditingController(text: product?.barcode ?? '');
-    final buyCtrl = TextEditingController(
-        text: product != null ? product.buyPrice.toString() : '');
-    final sellCtrl = TextEditingController(
-        text: product != null ? product.sellPrice.toString() : '');
-    final stockCtrl = TextEditingController(
-        text: product != null ? product.stockQty.toString() : '');
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(product == null ? 'Naya Product Add Karein' : 'Product Edit Karein'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Product Name *'),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: barcodeCtrl,
-                      decoration: const InputDecoration(labelText: 'Barcode (Optional)'),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.qr_code_scanner, color: Colors.indigo),
-                    onPressed: () async {
-                      final scannedCode = await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const BarcodeScannerScreen()),
-                      );
-                      if (scannedCode != null) {
-                        barcodeCtrl.text = scannedCode;
-                      }
-                    },
-                  )
-                ],
-              ),
-              TextField(
-                controller: buyCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Purchase Price (Kharid Rate) *'),
-              ),
-              TextField(
-                controller: sellCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Selling Price (Bechne ka Rate) *'),
-              ),
-              TextField(
-                controller: stockCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Stock Quantity *'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.indigo, foregroundColor: Colors.white),
-            onPressed: () async {
-              if (nameCtrl.text.isEmpty ||
-                  buyCtrl.text.isEmpty ||
-                  sellCtrl.text.isEmpty ||
-                  stockCtrl.text.isEmpty) {
-                return;
-              }
-
-              final newProd = Product(
-                id: product?.id,
-                name: nameCtrl.text.trim(),
-                barcode: barcodeCtrl.text.trim(),
-                buyPrice: double.tryParse(buyCtrl.text) ?? 0,
-                sellPrice: double.tryParse(sellCtrl.text) ?? 0,
-                stockQty: int.tryParse(stockCtrl.text) ?? 0,
-              );
-
-              if (product == null) {
-                await DBHelper.instance.insertProduct(newProd);
-              } else {
-                await DBHelper.instance.updateProduct(newProd);
-              }
-
-              if (mounted) Navigator.pop(ctx);
-              _loadProducts();
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // Purane Stock me naya maal jodne ke liye Quick Dialog
-  void _quickAddStock(Product product) {
-    final addCtrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${product.name} - Stock Badhayein'),
-        content: TextField(
-          controller: addCtrl,
-          keyboardType: TextInputType.number,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Kitna naya stock aaya? (Qty)',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () async {
-              int added = int.tryParse(addCtrl.text) ?? 0;
-              if (added > 0) {
-                final updated = Product(
-                  id: product.id,
-                  name: product.name,
-                  barcode: product.barcode,
-                  buyPrice: product.buyPrice,
-                  sellPrice: product.sellPrice,
-                  stockQty: product.stockQty + added,
-                );
-                await DBHelper.instance.updateProduct(updated);
-                if (mounted) Navigator.pop(ctx);
-                _loadProducts();
-              }
-            },
-            child: const Text('Add Stock'),
           ),
         ],
       ),
@@ -268,72 +282,91 @@ class _StockScreenState extends State<StockScreen> {
           IconButton(
             icon: const Icon(Icons.backup),
             tooltip: 'Backup & Restore',
-            onPressed: _showBackupDialog,
+            onPressed: _showBackupMenu,
           ),
           IconButton(
             icon: const Icon(Icons.vpn_key),
-            tooltip: 'Owner PIN Change Karein',
+            tooltip: 'Change Owner PIN',
             onPressed: () => PinDialogs.showChangePinDialog(context),
           ),
         ],
       ),
       body: Column(
         children: [
-          // Search Bar
+          // Point 7: Search Bar + Direct Scan Button
           Padding(
             padding: const EdgeInsets.all(10.0),
-            child: TextField(
-              controller: _searchController,
-              onChanged: _filterProducts,
-              decoration: InputDecoration(
-                hintText: 'Product ka naam ya barcode search karein...',
-                prefixIcon: const Icon(Icons.search),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-              ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _searchCtrl,
+                    onChanged: _filterProducts,
+                    decoration: InputDecoration(
+                      hintText: 'Product naam ya barcode search karein...',
+                      prefixIcon: const Icon(Icons.search),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.indigo,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 14),
+                  ),
+                  onPressed: _scanBarcodeForStock,
+                  child: const Icon(Icons.qr_code_scanner),
+                ),
+              ],
             ),
           ),
-          // Product List
           Expanded(
-            child: _filteredProducts.isEmpty
-                ? const Center(child: Text('Koi product nahi mila. Naya add karein!'))
+            child: _filtered.isEmpty
+                ? const Center(child: Text('Koi product nahi mila. Neeche + button se jodein!'))
                 : ListView.builder(
-                    itemCount: _filteredProducts.length,
-                    itemBuilder: (ctx, index) {
-                      final prod = _filteredProducts[index];
-                      final isLowStock = prod.stockQty <= 5;
+                    itemCount: _filtered.length,
+                    itemBuilder: (_, i) {
+                      final p = _filtered[i];
+                      final isLow = p.stockQty <= 5;
                       return Card(
-                        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         child: ListTile(
-                          title: Text(prod.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle: Text(
-                            'Buy: ₹${prod.buyPrice} | Sell: ₹${prod.sellPrice}\nBarcode: ${prod.barcode.isEmpty ? "N/A" : prod.barcode}',
+                          title: Text(
+                            p.name,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
-                          isThreeLine: true,
+                          subtitle: Text(
+                            'Buy: ₹${p.buyPrice} | Sell: ₹${p.sellPrice}${p.isLoose ? "/kg" : ""} | Barcode: ${p.barcode.isEmpty ? "N/A" : p.barcode}',
+                          ),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: isLowStock ? Colors.red.shade100 : Colors.green.shade100,
-                                  borderRadius: BorderRadius.circular(8),
+                                  color: isLow ? Colors.red.shade100 : Colors.green.shade100,
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
-                                  'Stock: ${prod.stockQty}',
+                                  _formatStock(p),
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    color: isLowStock ? Colors.red.shade900 : Colors.green.shade900,
+                                    color: isLow ? Colors.red.shade900 : Colors.green.shade900,
                                   ),
                                 ),
                               ),
                               IconButton(
-                                icon: const Icon(Icons.add_circle, color: Colors.green),
-                                tooltip: 'Stock Badhayein',
-                                onPressed: () => _quickAddStock(prod),
+                                icon: const Icon(Icons.edit, color: Colors.indigo),
+                                onPressed: () => _showAddEditDialog(product: p),
                               ),
                               IconButton(
-                                icon: const Icon(Icons.edit, color: Colors.blue),
-                                onPressed: () => _showProductDialog(product: prod),
+                                icon: const Icon(Icons.delete, color: Colors.red),
+                                onPressed: () async {
+                                  await DBHelper.instance.deleteProduct(p.id!);
+                                  _loadProducts();
+                                },
                               ),
                             ],
                           ),
@@ -347,9 +380,9 @@ class _StockScreenState extends State<StockScreen> {
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: Colors.indigo,
         foregroundColor: Colors.white,
-        onPressed: () => _showProductDialog(),
+        onPressed: () => _showAddEditDialog(),
         icon: const Icon(Icons.add),
-        label: const Text('Add Product'),
+        label: const Text('Add Item'),
       ),
     );
   }

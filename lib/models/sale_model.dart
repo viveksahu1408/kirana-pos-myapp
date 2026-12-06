@@ -41,11 +41,12 @@ class Sale {
 class SaleItem {
   final int? id;
   final int saleId;
-  final int productId;
+  final int productId; // 0 = Extra Item (Stock me entry nahi)
   final String productName;
-  final int qtySold;
+  final double qtySold;
   final double sellPrice;
   final double profit;
+  final bool isLoose;
 
   SaleItem({
     this.id,
@@ -55,6 +56,7 @@ class SaleItem {
     required this.qtySold,
     required this.sellPrice,
     required this.profit,
+    this.isLoose = false,
   });
 
   Map<String, dynamic> toMap() {
@@ -66,6 +68,7 @@ class SaleItem {
       'qty_sold': qtySold,
       'sell_price': sellPrice,
       'profit': profit,
+      'is_loose': isLoose ? 1 : 0,
     };
   }
 
@@ -75,9 +78,10 @@ class SaleItem {
       saleId: map['sale_id'],
       productId: map['product_id'],
       productName: map['product_name'],
-      qtySold: map['qty_sold'],
+      qtySold: (map['qty_sold'] as num).toDouble(),
       sellPrice: (map['sell_price'] as num).toDouble(),
       profit: (map['profit'] as num).toDouble(),
+      isLoose: (map['is_loose'] ?? 0) == 1,
     );
   }
 }

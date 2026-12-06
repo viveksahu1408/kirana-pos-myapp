@@ -4,7 +4,8 @@ class Product {
   final String barcode;
   final double buyPrice;
   final double sellPrice;
-  final int stockQty;
+  final double stockQty; // Pcs ya Kg (e.g. 5.500 kg)
+  final bool isLoose;    // true = Kg/Gram wala item, false = Piece wala item
 
   Product({
     this.id,
@@ -13,9 +14,9 @@ class Product {
     required this.buyPrice,
     required this.sellPrice,
     required this.stockQty,
+    this.isLoose = false,
   });
 
-  // Database me save karne ke liye Map me badalna
   Map<String, dynamic> toMap() {
     return {
       'id': id,
@@ -24,10 +25,10 @@ class Product {
       'buy_price': buyPrice,
       'sell_price': sellPrice,
       'stock_qty': stockQty,
+      'is_loose': isLoose ? 1 : 0,
     };
   }
 
-  // Database se padhne ke liye Object me badalna
   factory Product.fromMap(Map<String, dynamic> map) {
     return Product(
       id: map['id'],
@@ -35,7 +36,8 @@ class Product {
       barcode: map['barcode'] ?? '',
       buyPrice: (map['buy_price'] as num).toDouble(),
       sellPrice: (map['sell_price'] as num).toDouble(),
-      stockQty: map['stock_qty'] as int,
+      stockQty: (map['stock_qty'] as num).toDouble(),
+      isLoose: (map['is_loose'] ?? 0) == 1,
     );
   }
 }

@@ -36,8 +36,11 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
   int _printCount = 0;
   bool _isSaving = false;
 
-  int get _totalQuantity =>
-      widget.items.fold(0, (sum, item) => sum + item.qtySold);
+  String _formatItemQty(SaleItem item) {
+    if (!item.isLoose) return item.qtySold.toStringAsFixed(0);
+    if (item.qtySold < 1) return '${(item.qtySold * 1000).round()}g';
+    return '${item.qtySold.toStringAsFixed(3).replaceAll(RegExp(r'\.?0+$'), '')}kg';
+  }
 
   Future<Uint8List?> _captureReceiptPng() async {
     try {
@@ -155,7 +158,14 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Sirf Shop Name bold me rahega
+                        // 1. Date & Time sabse upar
+                        Text(
+                          'Date: ${widget.sale.dateTime}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        const SizedBox(height: 2),
+                        // 2. Uske neeche Shop Name (sirf yahi bold)
                         Text(
                           widget.shopName.toUpperCase(),
                           textAlign: TextAlign.center,
@@ -166,6 +176,7 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
                         if (widget.shopPhone.isNotEmpty)
                           Text('Ph: ${widget.shopPhone}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 10)),
                         const Divider(color: Colors.black, thickness: 1, height: 10),
+                        // 3. Uske neeche Bill No, Payment Mode aur Customer Name
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -173,7 +184,6 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
                             Text(widget.sale.paymentMode, style: const TextStyle(fontSize: 14)),
                           ],
                         ),
-                        Text('Date: ${widget.sale.dateTime}', style: const TextStyle(fontSize: 14)),
                         Text('Cust: ${widget.sale.customerName}', style: const TextStyle(fontSize: 14)),
                         const Divider(color: Colors.black, thickness: 1, height: 10),
                         const Row(
@@ -203,7 +213,7 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
                                     Text(
-                                      '   ${item.qtySold} x ${item.sellPrice.toStringAsFixed(0)}',
+                                      '   ${_formatItemQty(item)} x ${item.sellPrice.toStringAsFixed(0)}',
                                       style: const TextStyle(fontSize: 14),
                                     ),
                                     Text(
@@ -220,14 +230,7 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('Items: ${widget.items.length}', style: const TextStyle(fontSize: 11)),
-                            Text('Total Qty: $_totalQuantity', style: const TextStyle(fontSize: 11)),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
+                            Text('Items: ${widget.items.length}', style: const TextStyle(fontSize: 12)),
                             const Text('TOTAL:', style: TextStyle(fontSize: 14)),
                             Text(
                               'Rs ${widget.sale.totalAmount.toStringAsFixed(2)}',

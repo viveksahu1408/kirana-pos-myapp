@@ -20,6 +20,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
   List<Product> _ascendingStockProducts = [];
   String _selectedFilter = 'Today';
   int? _maxStockFilter = 3;
+  final TextEditingController _stockSearchCtrl = TextEditingController();
+  String _stockSearchQuery = '';
 
   @override
   void initState() {
@@ -40,13 +42,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
     });
   }
 
+  // Point 6: Range Filter + Search Query dono ke hisab se Stock Order List filter karna
   List<Product> get _filteredStockProducts {
-    if (_maxStockFilter == null) {
-      return _ascendingStockProducts;
-    }
-    return _ascendingStockProducts
-        .where((p) => p.stockQty <= _maxStockFilter!)
-        .toList();
+    return _ascendingStockProducts.where((p) {
+      final matchesRange = _maxStockFilter == null || p.stockQty <= _maxStockFilter!;
+      final matchesSearch = _stockSearchQuery.isEmpty ||
+          p.name.toLowerCase().contains(_stockSearchQuery.toLowerCase()) ||
+          p.barcode.contains(_stockSearchQuery);
+      return matchesRange && matchesSearch;
+    }).toList();
+  }
+
+  String _formatStock(Product p) {
+    if (!p.isLoose) return '${p.stockQty.toInt()} pcs';
+    return '${p.stockQty.toStringAsFixed(3).replaceAll(RegExp(r'\.?0+$'), '')} kg';
   }
 
   void _applyFilter(String filter) {
@@ -106,7 +115,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
   }
 
-  // Purane Bill ka Preview, Save Image & Re-Print
   Future<void> _reprintOldBill(Sale sale) async {
     final items = await DBHelper.instance.getSaleItems(sale.id!);
     if (!mounted) return;
@@ -121,7 +129,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
-  // Filtered Stock List ka Preview, Save Image & Print
   Future<void> _printStockOrderSlip() async {
     final listToPrint = _filteredStockProducts;
     if (listToPrint.isEmpty) {
@@ -134,7 +141,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       context: context,
       builder: (_) => StockPreviewDialog(
         shopName: 'PT',
-        filterLabel: _maxStockFilter == null ? 'All Stock' : '0 - $_maxStockFilter pcs',
+        filterLabel: _maxStockFilter == null ? 'All Stock' : '0 - $_maxStockFilter',
         products: listToPrint,
       ),
     );
@@ -299,17 +306,40 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ],
             ),
 
-            // ================= TAB 2: STOCK ORDER LIST (ASCENDING + FILTER) =================
+            // ================= TAB 2: STOCK ORDER LIST =================
             Column(
               children: [
+                // Point 6: Search Bar in Stock Order List
                 Padding(
-                  padding: const EdgeInsets.only(top: 10, left: 8, right: 8),
+                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
+                  child: TextField(
+                    controller: _stockSearchCtrl,
+                    onChanged: (val) => setState(() => _stockSearchQuery = val),
+                    decoration: InputDecoration(
+                      hintText: 'Stock list me item search karein...',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _stockSearchQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                _stockSearchCtrl.clear();
+                                setState(() => _stockSearchQuery = '');
+                              },
+                            )
+                          : null,
+                      isDense: true,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, left: 8, right: 8),
                   child: Wrap(
                     spacing: 8,
                     alignment: WrapAlignment.center,
                     children: [
                       ChoiceChip(
-                        label: const Text('0 - 3 pcs'),
+                        label: const Text('0 - 3'),
                         selected: _maxStockFilter == 3,
                         selectedColor: Colors.deepOrange,
                         labelStyle: TextStyle(
@@ -319,7 +349,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         onSelected: (_) => setState(() => _maxStockFilter = 3),
                       ),
                       ChoiceChip(
-                        label: const Text('0 - 5 pcs'),
+                        label: const Text('0 - 5'),
                         selected: _maxStockFilter == 5,
                         selectedColor: Colors.deepOrange,
                         labelStyle: TextStyle(
@@ -329,7 +359,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         onSelected: (_) => setState(() => _maxStockFilter = 5),
                       ),
                       ChoiceChip(
-                        label: const Text('0 - 10 pcs'),
+                        label: const Text('0 - 10'),
                         selected: _maxStockFilter == 10,
                         selectedColor: Colors.deepOrange,
                         labelStyle: TextStyle(
@@ -382,13 +412,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ),
                 Expanded(
                   child: displayStockList.isEmpty
-                      ? Center(
-                          child: Text(
-                            _maxStockFilter != null
-                                ? '0 se $_maxStockFilter pcs ke beech koi item nahi hai!'
-                                : 'Koi product available nahi hai.',
-                          ),
-                        )
+                      ? const Center(child: Text('Koi item nahi mila!'))
                       : ListView.builder(
                           itemCount: displayStockList.length,
                           itemBuilder: (_, i) {
@@ -408,7 +432,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                   ),
                                 ),
                                 title: Text(prod.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                                subtitle: Text('Buy: ₹${prod.buyPrice} | Sell: ₹${prod.sellPrice}'),
+                                subtitle: Text('Buy: ₹${prod.buyPrice} | Sell: ₹${prod.sellPrice}${prod.isLoose ? "/kg" : ""}'),
                                 trailing: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                   decoration: BoxDecoration(
@@ -416,7 +440,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
-                                    '${prod.stockQty} pcs',
+                                    _formatStock(prod),
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 15,

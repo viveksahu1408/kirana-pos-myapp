@@ -21,14 +21,13 @@ class DBHelper {
 
     return await openDatabase(
       path,
-      version: 2, // Version 2 kiya taaki purane phone me bhi settings table ban jaye
+      version: 3,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
   }
 
   Future _createDB(Database db, int version) async {
-    // 1. Products Table
     await db.execute('''
       CREATE TABLE products (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,11 +35,11 @@ class DBHelper {
         barcode TEXT,
         buy_price REAL NOT NULL,
         sell_price REAL NOT NULL,
-        stock_qty INTEGER NOT NULL
+        stock_qty REAL NOT NULL,
+        is_loose INTEGER NOT NULL DEFAULT 0
       )
     ''');
 
-    // 2. Sales (Bills) Table
     await db.execute('''
       CREATE TABLE sales (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -52,21 +51,20 @@ class DBHelper {
       )
     ''');
 
-    // 3. Sale Items Table
     await db.execute('''
       CREATE TABLE sale_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         sale_id INTEGER NOT NULL,
         product_id INTEGER NOT NULL,
         product_name TEXT NOT NULL,
-        qty_sold INTEGER NOT NULL,
+        qty_sold REAL NOT NULL,
         sell_price REAL NOT NULL,
         profit REAL NOT NULL,
+        is_loose INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (sale_id) REFERENCES sales (id)
       )
     ''');
 
-    // 4. App Settings Table (Owner PIN ke liye)
     await db.execute('''
       CREATE TABLE settings (
         key TEXT PRIMARY KEY,
@@ -90,9 +88,17 @@ class DBHelper {
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
     }
+    if (oldVersion < 3) {
+      try {
+        await db.execute('ALTER TABLE products ADD COLUMN is_loose INTEGER NOT NULL DEFAULT 0');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE sale_items ADD COLUMN is_loose INTEGER NOT NULL DEFAULT 0');
+      } catch (_) {}
+    }
   }
 
-  // ================= OWNER PIN OPERATIONS =================
+  // ================= PIN SETTINGS =================
 
   Future<String> getOwnerPin() async {
     final db = await instance.database;
@@ -156,12 +162,16 @@ class DBHelper {
           'qty_sold': item.qtySold,
           'sell_price': item.sellPrice,
           'profit': item.profit,
+          'is_loose': item.isLoose ? 1 : 0,
         });
 
-        await txn.rawUpdate(
-          'UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?',
-          [item.qtySold, item.productId],
-        );
+        // Agar productId > 0 hai tabhi stock minus karein (0 = Extra Item skip)
+        if (item.productId > 0) {
+          await txn.rawUpdate(
+            'UPDATE products SET stock_qty = MAX(0, stock_qty - ?) WHERE id = ?',
+            [item.qtySold, item.productId],
+          );
+        }
       }
 
       return saleId;

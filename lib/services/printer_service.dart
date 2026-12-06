@@ -54,16 +54,14 @@ class PrinterService {
   }) async {
     await _ensureConnected();
 
-    int totalQty = items.fold(0, (sum, item) => sum + item.qtySold);
-
-    bluetooth.printNewLine();
+     bluetooth.printNewLine();
+    bluetooth.printCustom('Date: ${sale.dateTime}', 0, 1);
     bluetooth.printCustom(shopName, 2, 1);
     if (shopAddress.isNotEmpty) bluetooth.printCustom(shopAddress, 0, 1);
     if (shopPhone.isNotEmpty) bluetooth.printCustom('Ph: $shopPhone', 0, 1);
     bluetooth.printCustom(_divider, 0, 1);
 
     bluetooth.printLeftRight('Bill: #$billNo', sale.paymentMode, 1);
-    bluetooth.printCustom('Date: ${sale.dateTime}', 0, 0);
     bluetooth.printCustom('Cust: ${sale.customerName}', 0, 0);
     bluetooth.printCustom(_divider, 0, 1);
 
@@ -73,20 +71,25 @@ class PrinterService {
     for (int i = 0; i < items.length; i++) {
       final item = items[i];
       double itemTotal = item.qtySold * item.sellPrice;
+      String qtyLabel = item.isLoose
+          ? (item.qtySold < 1
+              ? '${(item.qtySold * 1000).round()}g'
+              : '${item.qtySold.toStringAsFixed(3).replaceAll(RegExp(r'\.?0+$'), '')}kg')
+          : item.qtySold.toStringAsFixed(0);
+
       bluetooth.printCustom('${i + 1}. ${item.productName}', 2, 0);
       bluetooth.printLeftRight(
-        '   ${item.qtySold} x ${item.sellPrice.toStringAsFixed(0)}',
+        '   $qtyLabel x ${item.sellPrice.toStringAsFixed(0)}',
         'Rs ${itemTotal.toStringAsFixed(2)}',
         0,
       );
     }
 
     bluetooth.printCustom(_divider, 0, 1);
-    bluetooth.printLeftRight('Items: ${items.length}', 'Total Qty: $totalQty', 1);
     bluetooth.printLeftRight(
-      'TOTAL:',
+      'Items: ${items.length}  TOTAL:',
       'Rs ${sale.totalAmount.toStringAsFixed(2)}',
-      2,
+      1,
     );
     bluetooth.printCustom(_divider, 0, 1);
     bluetooth.printCustom('Thank You! Visit Again', 1, 1);
@@ -107,18 +110,22 @@ class PrinterService {
 
     bluetooth.printNewLine();
     bluetooth.printCustom(shopName, 2, 1);
-    bluetooth.printCustom('STOCK ORDER LIST (LOW FIRST)', 1, 1);
+    bluetooth.printCustom('STOCK ORDER LIST', 1, 1);
     bluetooth.printCustom('Date: $dateStr', 0, 1);
     bluetooth.printCustom(_divider, 0, 1);
 
-    bluetooth.printLeftRight('# Product Name', 'Bacha Stock', 1);
+    bluetooth.printLeftRight('# Product Name', 'Bacha', 1);
     bluetooth.printCustom(_divider, 0, 1);
 
     for (int i = 0; i < products.length; i++) {
       final prod = products[i];
+      String stockLabel = prod.isLoose
+          ? '${prod.stockQty.toStringAsFixed(3).replaceAll(RegExp(r'\.?0+$'), '')} kg'
+          : '${prod.stockQty.toInt()} pcs';
+
       bluetooth.printLeftRight(
         '${i + 1}. ${prod.name}',
-        '${prod.stockQty} pcs',
+        stockLabel,
         0,
       );
     }

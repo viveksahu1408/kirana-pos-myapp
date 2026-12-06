@@ -186,7 +186,9 @@ class _StockPreviewDialogState extends State<StockPreviewDialog> {
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
-                                  '${prod.stockQty} p',
+                                  prod.isLoose
+                                      ? '${prod.stockQty.toStringAsFixed(3).replaceAll(RegExp(r'\.?0+$'), '')} kg'
+                                      : '${prod.stockQty.toInt()} pcs',
                                   style: const TextStyle(fontSize: 14),
                                 ),
                               ],
